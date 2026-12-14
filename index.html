@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wordle Helper</title>
+<style>
+:root{
+  --bg:#ffffff;--fg:#1a1a1b;--muted:#6b6b70;--border:#d3d6da;--card:#f6f7f8;
+  --gray:#787c7e;--yellow:#c9b458;--green:#6aaa64;--tilefg:#fff;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#121213;--fg:#f4f4f5;--muted:#9a9aa0;--border:#3a3a3c;--card:#1d1d1f;--gray:#3a3a3c;--yellow:#b59f3b;--green:#538d4e}
+}
+:root[data-theme="dark"]{--bg:#121213;--fg:#f4f4f5;--muted:#9a9aa0;--border:#3a3a3c;--card:#1d1d1f;--gray:#3a3a3c;--yellow:#b59f3b;--green:#538d4e;color-scheme:dark}
+:root[data-theme="light"]{color-scheme:light}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+main{max-width:820px;margin:0 auto;padding:20px 16px 40px}
+.layout{display:block}
+.right .panel{margin-top:0;position:sticky;top:12px}
+@media (max-width:640px){.layout{grid-template-columns:1fr}.right .panel{position:static}}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+h1{font-size:1.5rem;margin:0 0 4px}
+.theme{display:flex;align-items:center;gap:6px;font-size:.9rem;color:var(--muted);cursor:pointer;user-select:none;margin-top:6px}
+.theme input{width:16px;height:16px;cursor:pointer}
+p.sub{color:var(--muted);margin:0 0 18px;font-size:.92rem}
+.row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.tiles{display:flex;gap:5px}
+.tile{width:48px;height:48px;box-sizing:border-box;padding:0;text-align:center;font:700 1.5rem system-ui,sans-serif;text-transform:uppercase;color:var(--fg);border-radius:6px;cursor:pointer;border:2px solid var(--border);background:transparent;caret-color:transparent;outline:none}
+.tile:focus{box-shadow:0 0 0 3px var(--muted)}
+.tile.c0{background:var(--gray);border-color:var(--gray);color:var(--tilefg)}
+.tile.c1{background:var(--yellow);border-color:var(--yellow);color:var(--tilefg)}
+.tile.c2{background:var(--green);border-color:var(--green);color:var(--tilefg)}
+.hint{font-size:.82rem;color:var(--muted);margin:6px 0 18px}
+button.clear{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);cursor:pointer}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-top:16px}
+.panel h2{font-size:1rem;margin:0 0 8px}
+.facts div{margin:3px 0;font-size:.92rem}
+.facts .kb{margin:0 0 10px}
+.facts .kr{display:flex;justify-content:center;gap:4px;margin:4px 0}
+.kk{flex:1;max-width:34px;min-width:0;height:38px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border:1px solid var(--muted);border-radius:5px;font:700 .85rem system-ui,sans-serif;color:var(--fg)}
+.kk.out{background:var(--gray);border-color:var(--gray);color:var(--tilefg);opacity:.35}
+.kk.ag{background:var(--green);border-color:var(--green);color:var(--tilefg)}
+.kk.ay{background:var(--yellow);border-color:var(--yellow);color:var(--tilefg)}
+.lt{width:28px;height:28px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:5px;font:700 .85rem ui-monospace,Menlo,monospace}
+.lt.g{background:var(--green);border-color:var(--green);color:var(--tilefg)}
+.lt.y{background:var(--yellow);border-color:var(--yellow);color:var(--tilefg)}
+.legend{font-size:.78rem;color:var(--muted);margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:4px 14px;max-height:220px;overflow-y:auto}
+.chip{font:600 .9rem/1.3 ui-monospace,Menlo,monospace;letter-spacing:.2em;padding:0 2px;border:0;background:transparent}
+.chip b{color:var(--green)}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Wordle Helper</h1>
+    <label class="theme"><input type="checkbox" id="dark" checked> Dark mode</label>
+  </div>
+  <p class="sub">Type your guess, then click each tile to set the color Wordle gave you. Press Enter to move to the next row.</p>
+  <div class="layout"><div class="left">
+  <div id="rows"></div>
+  <div class="panel">
+    <h2 id="count">Possible arrangements</h2>
+    <div class="chips" id="results"></div>
+  </div>
+  <div class="panel facts" id="facts"></div>
+  <button class="clear" id="clear" style="margin-top:16px">Clear all</button>
+  <div class="hint">Click a letter tile (or press Space) to cycle: gray → yellow → green. Press Enter to jump to the next row. Leave tiles empty if you like: only the letters you enter are used.</div>
+  </div></div>
+</main>
+<script>
+const darkBox = document.getElementById('dark');
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', darkBox.checked ? 'dark' : 'light');
+  try { localStorage.setItem('wordle-helper-dark', darkBox.checked ? '1' : '0'); } catch (e) {}
+}
+try { if (localStorage.getItem('wordle-helper-dark') === '0') darkBox.checked = false; } catch (e) {}
+darkBox.addEventListener('change', applyTheme);
+applyTheme();
+
+const ROWS = 6;
+const state = Array.from({length: ROWS}, () => ({l: ['','','','',''], colors: [0,0,0,0,0]}));
+const rowsEl = document.getElementById('rows');
+const tileEls = [];
+
+for (let r = 0; r < ROWS; r++) {
+  const row = document.createElement('div'); row.className = 'row';
+  const tiles = document.createElement('div'); tiles.className = 'tiles';
+  const els = [];
+  for (let i = 0; i < 5; i++) {
+    const t = document.createElement('input');
+    t.type = 'text'; t.autocomplete = 'off'; t.autocapitalize = 'off'; t.spellcheck = false;
+    t.setAttribute('aria-label', 'Guess ' + (r+1) + ' letter ' + (i+1));
+    const cycle = () => { if (state[r].l[i]) { state[r].colors[i] = (state[r].colors[i] + 1) % 3; paint(r); compute(); } };
+    t.addEventListener('click', cycle);
+    t.addEventListener('input', () => {
+      const m = t.value.match(/[a-zA-Z]/g);
+      const ch = m ? m[m.length-1].toLowerCase() : '';
+      state[r].l[i] = ch;
+      if (!ch) state[r].colors[i] = 0;
+      paint(r); compute();
+      if (ch && i < 4) els[i+1].focus();
+    });
+    t.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && !state[r].l[i] && i > 0) {
+        e.preventDefault(); state[r].l[i-1] = ''; state[r].colors[i-1] = 0; paint(r); compute(); els[i-1].focus();
+      } else if (e.key === 'Backspace' && !state[r].l[i] && i === 0 && r > 0) {
+        e.preventDefault(); tileEls[r-1][4].focus();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (r < ROWS - 1) tileEls[r+1][0].focus();
+      }
+      else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); els[i-1].focus(); }
+      else if (e.key === 'ArrowRight' && i < 4) { e.preventDefault(); els[i+1].focus(); }
+      else if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); cycle(); }
+    });
+    tiles.appendChild(t); els.push(t);
+  }
+  tileEls.push(els);
+  row.appendChild(tiles); rowsEl.appendChild(row);
+  paint(r);
+}
+
+function paint(r) {
+  for (let i = 0; i < 5; i++) {
+    const t = tileEls[r][i], ch = state[r].l[i];
+    t.value = ch;
+    t.className = 'tile' + (ch ? ' c' + state[r].colors[i] : '');
+  }
+}
+
+document.getElementById('clear').onclick = () => {
+  state.forEach((s, r) => { s.l = ['','','','','']; s.colors = [0,0,0,0,0]; paint(r); });
+  compute();
+  tileEls[0][0].focus();
+};
+
+function compute() {
+  const green = Array(5).fill(null);
+  const forb = {}, minCount = {}, gray = new Set(), yellowSeen = {};
+  let used = 0;
+  for (const s of state) {
+    const w = s.l; if (!w.some(x => x)) continue;
+    used++;
+    const cnt = {};
+    for (let i = 0; i < 5; i++) {
+      const c = w[i], col = s.colors[i];
+      if (!c) continue;
+      (forb[c] = forb[c] || new Set());
+      if (col === 2) { green[i] = c; cnt[c] = (cnt[c]||0) + 1; }
+      else if (col === 1) { cnt[c] = (cnt[c]||0) + 1; forb[c].add(i); yellowSeen[c] = true; }
+      else { forb[c].add(i); gray.add(c); }
+    }
+    for (const c in cnt) minCount[c] = Math.max(minCount[c] || 0, cnt[c]);
+  }
+  const excluded = [...gray].filter(c => !minCount[c]).sort();
+  const greenCount = {};
+  green.forEach(c => { if (c) greenCount[c] = (greenCount[c]||0) + 1; });
+  const need = {};
+  for (const c in minCount) need[c] = Math.max(0, minCount[c] - (greenCount[c]||0));
+
+  const avail = 'abcdefghijklmnopqrstuvwxyz'.split('').filter(c => !excluded.includes(c));
+  const kb = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map(row => '<div class="kr">' + row.split('').map(c => {
+    const k = excluded.includes(c) ? ' out' : greenCount[c] ? ' ag' : (minCount[c] ? ' ay' : '');
+    return '<span class="kk' + k + '">' + c.toUpperCase() + '</span>';
+  }).join('') + '</div>').join('');
+  const facts = document.getElementById('facts');
+  const fmt = a => a.length ? a.map(x => x.toUpperCase()).join(' ') : '—';
+  const yellows = Object.keys(need).filter(c => need[c] > 0).flatMap(c => Array(need[c]).fill(c));
+  facts.innerHTML =
+    '<div class="kb">' + kb + '</div>' +
+    '<div><b>Green (placed):</b> ' + green.map(c => c ? c.toUpperCase() : '_').join(' ') + '</div>' +
+    '<div><b>Yellow (still to place):</b> ' + fmt(yellows) + '</div>' +
+    '<div><b>Ruled out (gray):</b> ' + fmt(excluded) + '</div>' +
+    '<div><b>Still available:</b> ' + avail.length + ' letters</div>';
+
+  const out = [];
+  const total = () => Object.values(need).reduce((a, b) => a + b, 0);
+  function go(i, pat) {
+    if (out.length > 2000) return;
+    if (i === 5) { if (total() === 0) out.push(pat.slice()); return; }
+    if (green[i]) { pat.push(green[i]); go(i+1, pat); pat.pop(); return; }
+    let openLeft = 0;
+    for (let j = i; j < 5; j++) if (!green[j]) openLeft++;
+    const rem = total();
+    if (rem > openLeft) return;
+    if (rem <= openLeft - 1) { pat.push('_'); go(i+1, pat); pat.pop(); }
+    for (const c of Object.keys(need).sort()) {
+      if (need[c] > 0 && !(forb[c] && forb[c].has(i))) {
+        need[c]--; pat.push(c); go(i+1, pat); pat.pop(); need[c]++;
+      }
+    }
+  }
+  go(0, []);
+
+  const res = document.getElementById('results');
+  const countEl = document.getElementById('count');
+  res.innerHTML = '';
+  if (!used) { countEl.textContent = 'Possible arrangements'; res.textContent = 'Enter a guess above to begin.'; return; }
+  countEl.textContent = out.length === 0 ? 'No valid arrangements (check your colors)'
+    : 'Possible arrangements (' + (out.length > 2000 ? '2000+' : out.length) + ')';
+  out.slice(0, 500).forEach(p => {
+    const d = document.createElement('div'); d.className = 'chip';
+    d.innerHTML = p.map((c, i) => c === '_' ? '_' : (green[i] ? '<b>' + c.toUpperCase() + '</b>' : c.toUpperCase())).join('');
+    res.appendChild(d);
+  });
+  if (out.length > 500) {
+    const m = document.createElement('div'); m.className = 'hint'; m.textContent = 'Showing first 500 — add more guesses to narrow it down.';
+    res.appendChild(m);
+  }
+}
+compute();
+tileEls[0][0].focus();
+</script>
+</body>
+</html>
